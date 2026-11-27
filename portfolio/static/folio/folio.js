@@ -210,6 +210,9 @@
     }
 
     /* ─────────── NORMAL → TRANSITION → NEXT PAGE ─────────── */
+    let transitionTimer = null;
+    let transitionNavId = 0;
+
     function navigateTo(nextIdx) {
         if (state !== 'normal') return;
         if (nextIdx < 0 || nextIdx >= PAGE_DATA.length) return;
@@ -232,7 +235,62 @@
         const transitionUrl = VIDEO_SOURCES.transition[transitionKey];
         const vidTransition = document.getElementById('vid-transition');
 
+        // Increment navigation token to invalidate any previous async callbacks
+        const currentNavId = ++transitionNavId;
+        if (transitionTimer) {
+            clearTimeout(transitionTimer);
+            transitionTimer = null;
+        }
+
         if (vidTransition && transitionUrl) {
+            let transitionEnded = false;
+
+            const cleanupTransition = () => {
+                if (transitionTimer) {
+                    clearTimeout(transitionTimer);
+                    transitionTimer = null;
+                }
+                vidTransition.removeEventListener('ended', onEnded);
+                vidTransition.removeEventListener('error', onError);
+            };
+
+            const afterTransition = () => {
+                if (currentNavId !== transitionNavId) return;
+                if (transitionEnded) return;
+                transitionEnded = true;
+                cleanupTransition();
+
+                hideVideo(vidTransition);
+                vidTransition.removeAttribute('src');
+                vidTransition.load();
+
+                currentPage = nextIdx;
+                updatePageMeta(currentPage);
+                loadPanels(currentPage);
+
+                if (vBg) {
+                    vBg.src = VIDEO_SOURCES.bg[currentPage];
+                    vBg.load();
+                    vBg.muted = !isSoundAllowed();
+                    showVideo(vBg);
+                    vBg.play().catch((err) => console.error('vBg play error:', err));
+                }
+
+                site.classList.remove('transitioning');
+                state = 'normal';
+                updateArrows();
+                updateEndButton();
+            };
+
+            const onEnded = () => afterTransition();
+            const onError = (e) => {
+                console.warn("Transition video error, fallback:", e);
+                afterTransition();
+            };
+
+            vidTransition.addEventListener('ended', onEnded, { once: true });
+            vidTransition.addEventListener('error', onError, { once: true });
+
             vidTransition.src = transitionUrl;
             vidTransition.load();
             safeSeek(vidTransition, 0);
@@ -250,50 +308,25 @@
                 afterTransition();
             });
 
-            function afterTransition() {
-                vidTransition.removeEventListener('ended', afterTransition);
-                hideVideo(vidTransition);
-                vidTransition.removeAttribute('src');
-                vidTransition.load();
-
-                currentPage = nextIdx;
-                updatePageMeta(currentPage);
-                loadPanels(currentPage);
-
-                if (vBg) {
-                    vBg.muted = !isSoundAllowed();
-                    showVideo(vBg);
-                    vBg.play().then(() => console.log('vBg play success page 2')).catch((err) => console.error('vBg play error page 2:', err));
+            // Generous fallback timeout (6s) in case video stalls or hangs
+            transitionTimer = setTimeout(() => {
+                if (currentNavId === transitionNavId && state === 'transitioning') {
+                    console.warn("Transition timeout reached, forcing completion");
+                    afterTransition();
                 }
-
-                site.classList.remove('transitioning');
-                state = 'normal';
-                updateArrows();
-                updateEndButton();
-            }
-
-            vidTransition.addEventListener('ended', afterTransition, { once: true });
-
-            // Fallback: wait for the video to naturally 'ended', with a generous 10s timeout just in case it hangs
-            setTimeout(() => {
-                if (state === 'transitioning') afterTransition();
-            }, 10000);
+            }, 6000);
         } else {
             // Fallback immediately if transition video is entirely missing
-
-            if (vBg) {
-                vBg.src = VIDEO_SOURCES.bg[nextIdx];
-                vBg.load();
-            }
-
             currentPage = nextIdx;
             updatePageMeta(currentPage);
             loadPanels(currentPage);
 
             if (vBg) {
+                vBg.src = VIDEO_SOURCES.bg[currentPage];
+                vBg.load();
                 vBg.muted = !isSoundAllowed();
                 showVideo(vBg);
-                vBg.play().then(() => console.log('vBg fallback play success page 2')).catch((err) => console.error('vBg fallback play error page 2:', err));
+                vBg.play().catch((err) => console.error('vBg fallback play error:', err));
             }
 
             site.classList.remove('transitioning');
@@ -338,6 +371,7 @@
             showVideo(vidInspectTrans);
 
             vidInspectTrans.play().catch(() => {
+                vidInspectTrans.onended = null;
                 finishEnterInspect(imgEnt, vidInspectEnt, soundAllowed);
             });
 
@@ -416,6 +450,7 @@
             showVideo(vidInspectTrans);
 
             vidInspectTrans.play().catch(() => {
+                vidInspectTrans.onended = null;
                 finishExitInspect(vBg, vidInspectTrans);
             });
 
