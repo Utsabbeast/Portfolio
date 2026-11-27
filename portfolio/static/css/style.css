@@ -6,6 +6,17 @@ body {
     background: black;
     overflow: hidden;
     outline: none;
+    overscroll-behavior: none;
+    overscroll-behavior-x: none;
+    overscroll-behavior-y: none;
+}
+
+video::-webkit-media-controls {
+    display: none !important;
+}
+
+video::-webkit-media-controls-enclosure {
+    display: none !important;
 }
 
 *,

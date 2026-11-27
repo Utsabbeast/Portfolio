@@ -57,6 +57,37 @@ document.addEventListener("DOMContentLoaded", () => {
         history.scrollRestoration = 'manual';
     }
 
+    // --- Prevent / Disable Chrome Browser Back & Forward Navigation Buttons ---
+    try {
+        history.pushState(null, document.title, window.location.href);
+        window.addEventListener('popstate', () => {
+            history.pushState(null, document.title, window.location.href);
+        });
+    } catch (e) {
+        console.warn("History pushState restricted:", e);
+    }
+
+    // Prevent Alt + Left / Alt + Right browser navigation hotkeys
+    window.addEventListener('keydown', (e) => {
+        if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+            e.preventDefault();
+        }
+    }, true);
+
+    // Prevent Mouse Back & Forward buttons (button 3 and 4) from navigating
+    window.addEventListener('auxclick', (e) => {
+        if (e.button === 3 || e.button === 4) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+    }, true);
+    window.addEventListener('mouseup', (e) => {
+        if (e.button === 3 || e.button === 4) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+    }, true);
+
     // --- Core Step Navigation ---
     function showStep(index) {
         if (index >= steps.length) {
